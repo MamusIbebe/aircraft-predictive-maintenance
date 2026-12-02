@@ -44,6 +44,12 @@ uvicorn api:app --app-dir src --port 8000        # API docs at http://127.0.0.1:
 streamlit run src/dashboard.py                    # dashboard at http://127.0.0.1:8501
 ```
 
+## Mock on-prem environment (migration scenario)
+
+`onprem/` runs the system as a pretend legacy on-prem deployment (PostgreSQL, an S3-compatible
+file server, MLflow, a nightly batch loader and the API) with Docker Compose. It is the starting
+point for the on-prem to AWS migration exercise. See [docs/onprem/LEGACY_SYSTEM.md](docs/onprem/LEGACY_SYSTEM.md).
+
 ## Next steps
 
 - Prediction ranges (how sure the model is), e.g. quantile regression or MC dropout
