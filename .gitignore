@@ -4,3 +4,4 @@ __pycache__/
 models/
 mlflow.db
 mlruns/
+onprem/.env

@@ -1,4 +1,6 @@
 """Step 10: try several model settings and record every run in MLflow."""
+import os
+
 import joblib
 import mlflow
 import numpy as np
@@ -7,8 +9,9 @@ from sklearn.ensemble import HistGradientBoostingRegressor
 
 from train_baseline import load_test_last_flight, mae, nasa_score, rmse
 
-# Where MLflow keeps its records: a small database file in the project folder.
-mlflow.set_tracking_uri("sqlite:///mlflow.db")
+# Where MLflow keeps its records. Default: a small database file in the project folder.
+# Set MLFLOW_TRACKING_URI to use a shared server instead (e.g. the on-prem stack in onprem/).
+mlflow.set_tracking_uri(os.environ.get("MLFLOW_TRACKING_URI", "sqlite:///mlflow.db"))
 mlflow.set_experiment("engine-rul")
 
 train = pd.read_csv("data/train_features.csv")

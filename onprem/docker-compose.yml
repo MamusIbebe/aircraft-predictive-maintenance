@@ -1,0 +1,96 @@
+# Mock "on-prem" environment: the legacy system we will migrate to AWS in Step 1.
+# Each service stands in for a server in a base data center (see docs/onprem/LEGACY_SYSTEM.md).
+#
+#   cp onprem/.env.example onprem/.env     # then edit the passwords
+#   docker compose -f onprem/docker-compose.yml up -d --build
+#   docker compose -f onprem/docker-compose.yml run --rm loader
+#   docker compose -f onprem/docker-compose.yml --profile api up -d --build   # needs trained models
+name: engine-onprem
+
+x-s3-env: &s3-env
+  S3_ENDPOINT_URL: http://filestore:8333
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in onprem/.env}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in onprem/.env}
+
+services:
+  # "DB01": the plant database server (sensor data + MLflow records).
+  db:
+    image: docker.io/library/postgres:16-alpine
+    environment:
+      POSTGRES_DB: maintenance
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in onprem/.env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in onprem/.env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    ports: ["127.0.0.1:5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d maintenance"]
+      interval: 5s
+      retries: 20
+
+  # "NAS01": the shared file server, S3-compatible (SeaweedFS) so the migration to S3 is like-for-like.
+  filestore:
+    image: docker.io/chrislusf/seaweedfs:3.80
+    environment:
+      ACCESS: ${S3_ACCESS_KEY}
+      SECRET: ${S3_SECRET_KEY}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        printf '{"identities":[{"name":"admin","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}' "$$ACCESS" "$$SECRET" > /tmp/s3.json
+        exec weed server -dir=/data -s3 -s3.port=8333 -s3.config=/tmp/s3.json -master.volumeSizeLimitMB=64 -volume.max=50
+    volumes:
+      - file-data:/data
+    ports: ["127.0.0.1:8333:8333"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9333/cluster/status || exit 1"]
+      interval: 5s
+      retries: 20
+
+  # "APP02": MLflow tracking server used by the data science team.
+  mlflow:
+    build: { context: .., dockerfile: onprem/mlflow.Dockerfile }
+    environment:
+      <<: *s3-env
+      MLFLOW_S3_ENDPOINT_URL: http://filestore:8333
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+      BACKEND_URI: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/mlflow
+    command: >
+      sh -c 'mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri "$$BACKEND_URI"
+      --artifacts-destination s3://mlflow --serve-artifacts
+      --workers 2 --gunicorn-opts "--timeout 120"'
+    ports: ["127.0.0.1:5000:5000"]
+    depends_on:
+      db: { condition: service_healthy }
+      filestore: { condition: service_healthy }
+
+  # "BATCH01": the nightly batch job (run on demand here with `run --rm loader`).
+  loader:
+    build: { context: .., dockerfile: onprem/loader.Dockerfile }
+    profiles: ["batch"]
+    environment:
+      <<: *s3-env
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/maintenance
+    volumes:
+      - ../data/raw:/data/raw:ro
+      - ../models:/models:ro
+    depends_on:
+      db: { condition: service_healthy }
+      filestore: { condition: service_healthy }
+
+  # "APP01": the prediction API, same image CI builds. Needs models/ from a local training run.
+  api:
+    build: { context: .., dockerfile: Dockerfile }
+    profiles: ["api"]
+    ports: ["127.0.0.1:8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      retries: 10
+
+volumes:
+  db-data:
+  file-data:
