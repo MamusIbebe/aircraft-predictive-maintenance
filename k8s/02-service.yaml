@@ -1,0 +1,20 @@
+# The Service gives the pods one stable address and load-balances between them.
+# Pods come and go (new IPs each time); the Service name and port never change.
+#
+# type: NodePort opens the same port (30080) on EVERY node of the cluster, so from your
+# laptop you can reach the API at http://<any-node-IP>:30080. Good for a home lab with
+# no cloud load balancer. (Inside the cluster, other apps use http://engine-api.engine-api:8000.)
+apiVersion: v1
+kind: Service
+metadata:
+  name: engine-api
+  namespace: engine-api
+spec:
+  type: NodePort
+  selector:
+    app: engine-api              # send traffic to pods with this label
+  ports:
+    - name: http
+      port: 8000                 # the Service's own port inside the cluster
+      targetPort: http           # the container's port (8000)
+      nodePort: 30080            # the port on each node's IP (allowed range 30000-32767)

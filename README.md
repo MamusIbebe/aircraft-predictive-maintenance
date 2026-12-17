@@ -44,8 +44,14 @@ uvicorn api:app --app-dir src --port 8000        # API docs at http://127.0.0.1:
 streamlit run src/dashboard.py                    # dashboard at http://127.0.0.1:8501
 ```
 
+On Kubernetes (2 replicas, health probes, NodePort 30080), see [`k8s/README.md`](k8s/README.md):
+```
+kubectl apply -f k8s/
+curl http://<node-IP>:30080/predict/fleet-engine/34
+```
+
 ## Next steps
 
 - Prediction ranges (how sure the model is), e.g. quantile regression or MC dropout
 - Multiple operating conditions (FD002/FD004)
-- Deploy the image to EKS/ECS with Argo CD; MLflow on RDS + S3; scheduled drift job with alerts
+- GitOps with Argo CD syncing `k8s/` to the cluster, then EKS; MLflow on RDS + S3; scheduled drift job with alerts
