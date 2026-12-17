@@ -1,0 +1,72 @@
+# The Deployment says "keep N copies (pods) of this container running".
+# If a pod crashes or a node dies, Kubernetes starts a replacement automatically.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: engine-api
+  namespace: engine-api
+  labels:
+    app: engine-api
+spec:
+  replicas: 2                      # two pods = the API survives one pod (or one worker node) going down
+  selector:
+    matchLabels:
+      app: engine-api              # the Deployment manages pods carrying this label
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0            # during an upgrade, never drop below 2 ready pods
+      maxSurge: 1                  # start 1 new pod, wait until it is Ready, then remove an old one
+  template:
+    metadata:
+      labels:
+        app: engine-api
+    spec:
+      securityContext:
+        runAsNonRoot: true         # refuse to start if the container would run as root
+        runAsUser: 1000            # "appuser" from the Dockerfile; K8s needs the number, not the name
+        runAsGroup: 1000
+      containers:
+        - name: engine-api
+          # Pinned to the git-commit tag your GitHub Actions pipeline pushed (same image as :latest).
+          # Pinning means every pod runs exactly the same build, and rollbacks are predictable.
+          image: docker.io/mamus080/engine-api:25fe0563afb81dcb1805fd8c2b9c50ae91309698
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000  # uvicorn listens on 8000 (see Dockerfile CMD)
+          resources:
+            requests:              # what the scheduler reserves on a node for this pod
+              cpu: 250m            # a quarter of one CPU core
+              memory: 512Mi        # PyTorch + pandas + the LSTM need roughly 300-450 MB
+            limits:                # hard ceiling: above the memory limit the pod is killed (OOMKilled)
+              cpu: "1"
+              memory: 1Gi
+          # startupProbe: give the app up to 2 minutes to import PyTorch and load the model
+          # before the other probes start judging it.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 24
+          # readinessProbe: "can this pod take traffic right now?" If it fails, the Service
+          # stops sending requests to this pod (but does not restart it).
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          # livenessProbe: "is this pod stuck?" If it fails 3 times in a row, the kubelet restarts it.
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]        # the app needs no Linux superpowers
