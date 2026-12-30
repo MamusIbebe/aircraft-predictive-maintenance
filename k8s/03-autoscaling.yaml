@@ -1,0 +1,17 @@
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: engine-api
+  namespace: engine-api
+spec:
+  scaleTargetRef:
+    name: engine-api
+  minReplicaCount: 2
+  maxReplicaCount: 4
+  triggers:
+    - type: cron
+      metadata:
+        timezone: America/New_York
+        start: "0 8 * * 1-5"
+        end: "0 18 * * 1-5"
+        desiredReplicas: "4"
