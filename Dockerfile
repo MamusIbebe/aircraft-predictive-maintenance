@@ -1,20 +1,30 @@
-# Step 13: package the prediction API into a container image.
-FROM docker.io/library/python:3.12-slim
+# --- Stage 1: the workshop. Installs the Python packages. ---
+FROM registry.access.redhat.com/ubi9/ubi-stig:latest AS builder
+USER 0
+RUN dnf -y install --nodocs python3.12 python3.12-pip && dnf clean all
+RUN python3.12 -m venv /opt/venv \
+ && /opt/venv/bin/pip install --no-cache-dir --upgrade pip \
+ && /opt/venv/bin/pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
+ && /opt/venv/bin/pip install --no-cache-dir pandas numpy scikit-learn joblib fastapi uvicorn \
+ && /opt/venv/bin/pip uninstall -y pip \
+ && chmod -R a+rX /opt/venv
 
+# --- Stage 2: the finished image. Contains only what the app needs. ---
+FROM registry.access.redhat.com/ubi9/ubi-stig:latest
+USER 0
+RUN dnf -y upgrade --nodocs \
+ && dnf -y install --nodocs --setopt=install_weak_deps=False python3.12 shadow-utils \
+ && dnf clean all \
+ && useradd --uid 1000 --create-home appuser
+
+COPY --from=builder /opt/venv /opt/venv
 WORKDIR /app
-
-# CPU-only PyTorch (~200 MB) instead of the default GPU build (~3 GB).
-RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
- && pip install --no-cache-dir pandas numpy scikit-learn joblib fastapi uvicorn
-
-# Copy only what the API needs.
 COPY src/ src/
 COPY models/feature_prep.joblib models/lstm.pt models/
 COPY data/raw/test_FD001.txt data/raw/
 
-# Don't run as root inside the container.
-RUN useradd --create-home appuser
-USER appuser
-
+ENV PATH="/opt/venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+USER 1000
 EXPOSE 8000
+HEALTHCHECK CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
 CMD ["uvicorn", "api:app", "--app-dir", "src", "--host", "0.0.0.0", "--port", "8000"]
