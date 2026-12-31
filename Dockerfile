@@ -5,7 +5,7 @@ RUN dnf -y install --nodocs python3.12 python3.12-pip && dnf clean all
 RUN python3.12 -m venv /opt/venv \
  && /opt/venv/bin/pip install --no-cache-dir --upgrade pip \
  && /opt/venv/bin/pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
- && /opt/venv/bin/pip install --no-cache-dir pandas numpy scikit-learn joblib fastapi uvicorn \
+ && /opt/venv/bin/pip install --no-cache-dir pandas numpy scikit-learn joblib fastapi uvicorn setuptools==81.0.0 \
  && /opt/venv/bin/pip uninstall -y pip \
  && chmod -R a+rX /opt/venv
 
