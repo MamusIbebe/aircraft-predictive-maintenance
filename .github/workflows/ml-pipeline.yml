@@ -29,9 +29,9 @@ jobs:
       - name: Download NASA data
         run: |
           mkdir -p data/raw
-          curl -sL -o data/nasa.zip "https://phm-datasets.s3.amazonaws.com/NASA/6.+Turbofan+Engine+Degradation+Simulation+Data+Set.zip"
-          unzip -q -o data/nasa.zip -d data/
-          unzip -q -o "data/6. Turbofan Engine Degradation Simulation Data Set/CMAPSSData.zip" -d data/raw/
+          curl -fsSL --retry 3 --max-time 300 -o data/nasa.zip "https://data.nasa.gov/docs/legacy/CMAPSSData.zip"
+          unzip -t data/nasa.zip
+          unzip -q -o data/nasa.zip -d data/raw/
 
       - name: Prepare data and train the LSTM
         run: |
