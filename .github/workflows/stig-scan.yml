@@ -1,0 +1,49 @@
+name: stig-scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Image version to check
+        required: true
+        default: latest
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the STIG checklist
+        run: |
+          curl -fsSL --retry 3 -o ssg.zip https://github.com/ComplianceAsCode/content/releases/download/v0.1.83/scap-security-guide-0.1.83.zip
+          echo "9537dee6d6a8e64d4869a5d6b3acb2ed0a2748230ac671c9800bc9304621fd03  ssg.zip" | sha256sum --check
+          unzip -q ssg.zip '*/ssg-rhel9-ds.xml'
+          mkdir results
+          mv scap-security-guide-0.1.83/ssg-rhel9-ds.xml results/
+
+      - name: Check the image against the STIG
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          docker run --rm --user 0 --entrypoint bash -v "$PWD/results:/results" "mamus080/engine-api:$TAG" -c '
+            dnf -y -q install openscap-scanner
+            oscap xccdf eval --profile xccdf_org.ssgproject.content_profile_stig --report /results/stig-report.html /results/ssg-rhel9-ds.xml > /results/log.txt
+            code=$?
+            [ $code -eq 0 ] || [ $code -eq 2 ]'
+
+      - name: Show the score
+        run: |
+          sudo chown -R "$USER" results
+          {
+            echo "## STIG results"
+            tr -d '\r' < results/log.txt | awk -F'\t' '/^Title/{t=$2} /^Result/{n[$2]++; if ($2=="fail") f=f "\n- " t} END{for (r in n) print "- **" r "**: " n[r]; print "\n### Failed checks" f}'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the full report
+        uses: actions/upload-artifact@v4
+        with:
+          name: stig-report
+          path: results/stig-report.html
+          retention-days: 7
