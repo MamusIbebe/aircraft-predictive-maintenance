@@ -12,7 +12,7 @@ from train_lstm import LSTMModel, make_windows, predict
 MAX_TEST_RMSE = 22.0  # the bar a model must clear (in flights)
 
 prep = joblib.load("models/feature_prep.joblib")
-saved = torch.load("models/lstm.pt")
+saved = torch.load("models/lstm.pt", weights_only=True)
 model = LSTMModel(saved["n_sensors"])
 model.load_state_dict(saved["weights"])
 

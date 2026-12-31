@@ -10,7 +10,7 @@ from train_lstm import LSTMModel, make_windows, predict
 
 # Load everything ONCE when the server starts.
 prep = joblib.load("models/feature_prep.joblib")
-saved = torch.load("models/lstm.pt")
+saved = torch.load("models/lstm.pt", weights_only=True)
 model = LSTMModel(saved["n_sensors"])
 model.load_state_dict(saved["weights"])
 fleet = check(load("data/raw/test_FD001.txt"), "in-service fleet")
