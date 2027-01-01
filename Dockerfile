@@ -17,6 +17,20 @@ RUN dnf -y upgrade --nodocs \
  && dnf clean all \
  && useradd --uid 1000 --create-home appuser
 
+# STIG fixes
+RUN chmod 640 /home/appuser/.bash*
+RUN sed -i -E 's/^#[[:space:]]*(auth.*required.*pam_wheel.so.*use_uid)/\1/' /etc/pam.d/su \
+ && grep '^auth.*required.*pam_wheel' /etc/pam.d/su
+RUN sed -i -E 's/^([^#]*\bumask)[[:space:]]+[0-9]+/\1 077/' /etc/bashrc
+RUN mkdir -p /etc/tmpfiles.d \
+ && for f in bash_logout bash_profile bashrc cshrc tcshrc; do \
+      echo "C /root/.$f 600 root root - /usr/share/rootfiles/.$f"; \
+    done > /etc/tmpfiles.d/rootfiles.conf
+RUN sed -i -e '/opensslcnf.config/d' \
+      -e 's|^\[ *crypto_policy *\].*|&\n.include = /etc/crypto-policies/back-ends/opensslcnf.config|' \
+      /etc/pki/tls/openssl.cnf \
+ && grep 'include = .*opensslcnf.config' /etc/pki/tls/openssl.cnf
+
 COPY --from=builder /opt/venv /opt/venv
 WORKDIR /app
 COPY src/ src/

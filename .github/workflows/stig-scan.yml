@@ -27,6 +27,7 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
         run: |
+          sudo chown -R root:root results
           docker run --rm --user 0 --entrypoint bash -v "$PWD/results:/results" "mamus080/engine-api:$TAG" -c '
             dnf -y -q install openscap-scanner
             oscap xccdf eval --profile xccdf_org.ssgproject.content_profile_stig --report /results/stig-report.html /results/ssg-rhel9-ds.xml > /results/log.txt
