@@ -18,7 +18,7 @@ RUN dnf -y upgrade --nodocs \
  && useradd --uid 1000 --create-home appuser
 
 # STIG fixes
-RUN chmod 640 /home/appuser/.bash*
+RUN find /home/appuser /root -maxdepth 1 -type f -name '.*' -exec chmod 600 {} +
 RUN sed -i -E 's/^#[[:space:]]*(auth.*required.*pam_wheel.so.*use_uid)/\1/' /etc/pam.d/su \
  && grep '^auth.*required.*pam_wheel' /etc/pam.d/su
 RUN sed -i -E 's/^([^#]*\bumask)[[:space:]]+[0-9]+/\1 077/' /etc/bashrc
