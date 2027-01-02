@@ -8,7 +8,6 @@ metadata:
   labels:
     app: engine-api
 spec:
-  replicas: 2                      # two pods = the API survives one pod (or one worker node) going down
   selector:
     matchLabels:
       app: engine-api              # the Deployment manages pods carrying this label
@@ -30,7 +29,7 @@ spec:
         - name: engine-api
           # Pinned to the git-commit tag your GitHub Actions pipeline pushed (same image as :latest).
           # Pinning means every pod runs exactly the same build, and rollbacks are predictable.
-          image: docker.io/mamus080/engine-api:25fe0563afb81dcb1805fd8c2b9c50ae91309698
+          image: docker.io/mamus080/engine-api:29337dffc26d06d1f2b5837c5ba354daf7746ec6
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
